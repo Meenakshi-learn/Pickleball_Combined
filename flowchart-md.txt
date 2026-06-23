@@ -1,0 +1,871 @@
+# FLOWCHART.md — Pickleball Auto-Scoring System
+# Complete Data Flow Documentation
+# ═══════════════════════════════════════════════════════════════
+
+## Court Coordinate Reference
+
+```
+         Jetson-B side (far)
+         y = +22 ft
+  ┌──────────────────────────┐
+  │      SERVICE BOX         │
+  │   (far-left, far-right)  │
+  │          y = +7          │
+  │--------------------------│ ← Non-Volley Zone +7
+  │       NVZ (far)          │
+  │          y = 0           │
+  ├══════════ NET ═══════════┤  ← Origin (0,0)
+  │       NVZ (near)         │
+  │          y = -7          │
+  │--------------------------│ ← Non-Volley Zone -7
+  │      SERVICE BOX         │
+  │  (near-left, near-right) │
+  │          y = -22         │
+  └──────────────────────────┘
+         Jetson-A side (near)
+
+  X-axis: -10 ft ←── 0 ──→ +10 ft
+  Y-axis: -22 ft (A side) to +22 ft (B side)
+```
+
+---
+
+## 1. MASTER SYSTEM OVERVIEW
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        JETSON-B  ("Eyes" — far side)                       │
+│                                                                             │
+│  ┌──────────────┐   ┌───────────────────┐   ┌──────────────────────┐       │
+│  │ config.yaml  │──>│  shared/config.py │──>│ ALL MODULES          │       │
+│  └──────────────┘   └───────────────────┘   └──────────────────────┘       │
+│                                                                             │
+│  ┌──────────────┐   frame    ┌─────────────────────┐  BallDetection        │
+│  │   camera     │──────────->│ ball_tracker_adapter │─────────────┐        │
+│  │   _capture   │    │       └─────────────────────┘              │        │
+│  └──────────────┘    │       ┌─────────────────────┐  PlayerDet.  │        │
+│        │             └──────>│player_tracker_adapter│────────┐    │        │
+│        │ frame               └─────────────────────┘        │    │        │
+│        v                          ^          ^              │    │        │
+│  ┌──────────────┐   CourtModel    │          │              │    │        │
+│  │    court     │─────────────────┘──────────┘              │    │        │
+│  │  calibrator  │─────────────────────────────────┐         │    │        │
+│  └──────────────┘                                 │         │    │        │
+│        ^                                          v         v    v        │
+│  ┌──────────────┐                          ┌──────────────────────┐       │
+│  │  existing/   │   detect_ball()          │   bounce_detector    │       │
+│  │  ball_track  │   detect_players()       │   (3-signal vote)    │       │
+│  │  court_track │   detect_lines()         └────────┬─────────────┘       │
+│  │  player_track│                          BounceEvt│                     │
+│  └──────────────┘                                   v                     │
+│                                            ┌──────────────────────┐       │
+│                                            │   fault_detector     │       │
+│                                            │ (net,OOB,dbl bounce) │       │
+│                                            └────────┬─────────────┘       │
+│                                            FaultEvt │                     │
+│  ┌──────────────┐                                   v                     │
+│  │ clock_sync   │──offset──>  ┌─────────────────────────────┐             │
+│  │  (REQ)       │             │  main_b.py (orchestrator)   │             │
+│  └──────┬───────┘             │  wraps events in Event env. │             │
+│         │                     │  adjusts timestamps w/offset│             │
+│  ┌──────┴───────┐             └──────────┬──────────────────┘             │
+│  │ health       │  DeviceHealth           │                               │
+│  │ _monitor     │────────────────────>    │                               │
+│  └──────────────┘                         │                               │
+│                                           │ Event (PUB)                   │
+│                                           v                               │
+│                              ┌────────────────────┐                       │
+│                              │ messaging (ZMQ)    │                       │
+│                              │ PUB :5555 events   │                       │
+│                              │ SUB :5556 state    │                       │
+│                              │ REQ :5557 clock    │                       │
+│                              └─────────┬──────────┘                       │
+└────────────────────────────────────────┼──────────────────────────────────┘
+                                         │
+              EVENT (port 5555) ──────>  │  <────── STATE (port 5556)
+              HEARTBEAT ──────────────>  │  <────── HEARTBEAT
+              CLOCK_SYNC (port 5557) ──> │
+                                         │
+┌────────────────────────────────────────┼──────────────────────────────────┐
+│                        JETSON-A  ("Brain" — near side)                    │
+│                              ┌─────────┴──────────┐                       │
+│                              │ messaging (ZMQ)    │                       │
+│                              │ SUB :5555 events   │                       │
+│                              │ PUB :5556 state    │                       │
+│                              │ REP :5557 clock    │                       │
+│                              └─────────┬──────────┘                       │
+│                                        │ list[Event] from B               │
+│  ┌──────────────┐   frame    ┌─────────────────────┐  BallDetection       │
+│  │   camera     │──────────->│ ball_tracker_adapter │─────────────┐       │
+│  │   _capture   │    │       └─────────────────────┘              │       │
+│  └──────────────┘    │       ┌─────────────────────┐  PlayerDet.  │       │
+│        │             └──────>│player_tracker_adapter│────────┐    │       │
+│        │ frame               └─────────────────────┘        │    │       │
+│        v                          ^          ^              │    │       │
+│  ┌──────────────┐   CourtModel    │          │              │    │       │
+│  │    court     │─────────────────┘──────────┘              │    │       │
+│  │  calibrator  │─────────────────────────────────┐         │    │       │
+│  └──────────────┘                                 │         │    │       │
+│        ^                                          v         v    v       │
+│  ┌──────────────┐                          ┌──────────────────────┐      │
+│  │  existing/   │                          │   bounce_detector    │      │
+│  │  stubs       │                          └────────┬─────────────┘      │
+│  └──────────────┘                          BounceEvt│                    │
+│                                                     v                    │
+│                                            ┌──────────────────────┐      │
+│                   PlayerDet ──────────────>│   serve_detector     │      │
+│                   BallDetection ─────────>│   (state machine)    │      │
+│                                            └────────┬─────────────┘      │
+│                                            ServeEvt │                    │
+│                                                     v                    │
+│                                            ┌──────────────────────┐      │
+│                                            │   fault_detector     │      │
+│                                            └────────┬─────────────┘      │
+│                                            FaultEvt │                    │
+│       Events from B ──────────────────────────┐     │                    │
+│                                               v     v                    │
+│                                      ┌──────────────────────┐            │
+│                                      │   game_engine (FSM)  │            │
+│                                      │   event arbitration  │            │
+│                                      │   scoring logic      │            │
+│                                      └────────┬─────────────┘            │
+│                                      Event    │                          │
+│                                               v                          │
+│                                      ┌──────────────────────┐            │
+│  ┌──────────────┐  DeviceHealth      │   game_state         │            │
+│  │ health       │───────────────────>│   (single source of  │            │
+│  │ _monitor     │                    │    truth)             │            │
+│  └──────────────┘                    └───┬──────┬───────┬───┘            │
+│                                 GameState│      │       │                │
+│  ┌──────────────┐                   ┌────┘      │       └────┐           │
+│  │ gpio_handler │─Event(override)─> │           │            │           │
+│  └──────────────┘                   v           v            v           │
+│                              ┌──────────┐ ┌──────────┐ ┌──────────┐     │
+│                              │  web     │ │ messaging│ │  logger  │     │
+│                              │ _server  │ │ (PUB)    │ │ (JSONL)  │     │
+│                              └────┬─────┘ └──────────┘ └──────────┘     │
+│                                   │ WebSocket                            │
+└───────────────────────────────────┼──────────────────────────────────────┘
+                                    │
+                                    v
+                           ┌──────────────────┐
+                           │   Browser        │
+                           │   Dashboard      │
+                           │ (index.html +    │
+                           │  app.js + CSS)   │
+                           │ WS + REST POST   │
+                           └──────────────────┘
+```
+
+---
+
+## 2. PER-FILE INPUT/OUTPUT TABLE
+
+### shared/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `shared/models.py` | — | Class definitions | `BallDetection`, `PlayerDetection`, `BounceEvent`, `FaultEvent`, `CourtModel`, `ScoreState`, `GameState`, `DeviceHealth` |
+| `shared/events.py` | Raw event data | Wrapped event envelope | `Event` (with `type`, `data`, `timestamp`, `source`) + 18 event type constants |
+| `shared/config.py` | `shared/config.yaml` | `cfg` singleton | dict-like config object |
+| `shared/config.yaml` | — | Raw YAML settings | camera, network, court, thresholds, rules settings |
+
+### existing/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `existing/ball_tracking.py` | `frame` (numpy array) | Ball pixel coords | `tuple(x, y, radius)` or `None` |
+| `existing/player_tracking.py` | `frame` (numpy array) | Player bounding boxes | `list[dict]` (bboxes) |
+| `existing/court_tracking.py` | `frame` (numpy array) | Court line endpoints | `list[tuple]` (line segments) |
+
+### vision/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `vision/camera_capture.py` | Camera device index (cfg) | Frame + timestamp | `(numpy.ndarray, float)` |
+| `vision/court_calibrator.py` | Line segments from `court_tracking`, cfg | Homography matrix, zone map | `CourtModel` (pixel_to_court(), court_to_pixel(), zone_check()) |
+| `vision/ball_tracker_adapter.py` | `frame`, `timestamp`, `CourtModel` | Ball with court coords + velocity | `BallDetection` or `None` |
+| `vision/player_tracker_adapter.py` | `frame`, `timestamp`, `CourtModel` | Players with identity + NVZ flag | `list[PlayerDetection]` |
+
+### detection/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `detection/bounce_detector.py` | `BallDetection`, trajectory history, `CourtModel` | Bounce with confidence + location | `BounceEvent` or `None` |
+| `detection/serve_detector.py` | `BallDetection`, server `PlayerDetection`, `CourtModel` | Serve event (legal/fault) | `Event` (SERVE_LEGAL or SERVE_FAULT) or `None` |
+| `detection/fault_detector.py` | `BallDetection`, `BounceEvent`, bounce count, `CourtModel` | Fault with type + evidence | `FaultEvent` or `None` |
+
+### engine/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `engine/game_engine.py` | `Event` (local + remote), `BallDetection`, `list[PlayerDetection]` | Phase transitions, score updates | `Event` (scoring/phase), calls to `GameStateManager` |
+| `engine/game_state.py` | `Event`, `ScoreState`, `DeviceHealth` | Full game snapshot | `GameState` (includes `ScoreState`, phase, `DeviceHealth`) |
+
+### transport/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `transport/messaging.py` | `Event`, `GameState`, heartbeat data | Serialized ZMQ messages | `Event` (PUB/SUB), `GameState` (PUB/SUB), heartbeat `bytes` |
+| `transport/clock_sync.py` | NTP-like request/reply | Clock offset in seconds | `float` (offset_ms) |
+
+### web/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `web/web_server.py` | `GameState` (from game_state), REST POST body | WebSocket frames, HTTP responses | JSON `GameState`, `Event` (from REST override) |
+| `web/web_frontend/index.html` | — | DOM structure | HTML |
+| `web/web_frontend/app.js` | WebSocket frames (JSON GameState) | UI updates, REST override POST | JSON `GameState` (in), `Event` (out) |
+| `web/web_frontend/style.css` | — | Dark theme styles | CSS |
+
+### infra/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `infra/health_monitor.py` | System sensors (CPU, GPU, RAM) | Device metrics | `DeviceHealth` |
+| `infra/gpio_handler.py` | Physical button GPIO pin | Callback invocation | short press → `Event`, long press → `Event` |
+| `infra/logger.py` | `Event`, `GameState` | Append to JSONL log file | JSON lines (timestamped) |
+
+### orchestrators/
+
+| File | Inputs | Outputs | Data Types |
+|------|--------|---------|------------|
+| `main_a.py` | All Jetson-A modules | Coordinates 13-step loop, 20-step boot | `Event`, `GameState`, `BallDetection`, `PlayerDetection` |
+| `main_b.py` | All Jetson-B modules | Coordinates 10-step loop, 15-step boot | `Event`, `BallDetection`, `PlayerDetection` |
+
+---
+
+## 3. DATA TYPE FLOW MAP
+
+```
+BallDetection
+  CREATED BY:  vision/ball_tracker_adapter.py
+  CONSUMED BY: detection/bounce_detector.py
+               detection/serve_detector.py    (A only)
+               detection/fault_detector.py
+               engine/game_engine.py          (A only, via set_last_ball)
+               main_a.py / main_b.py
+
+PlayerDetection
+  CREATED BY:  vision/player_tracker_adapter.py
+  CONSUMED BY: detection/serve_detector.py    (A only)
+               engine/game_engine.py          (A only, via set_last_players)
+               main_a.py / main_b.py
+
+BounceEvent
+  CREATED BY:  detection/bounce_detector.py
+  CONSUMED BY: detection/fault_detector.py
+               detection/serve_detector.py    (A only)
+               transport/messaging.py         (B publishes to A)
+               engine/game_engine.py          (A only, via Event wrapper)
+
+FaultEvent
+  CREATED BY:  detection/fault_detector.py
+  CONSUMED BY: engine/game_engine.py          (A only, via Event wrapper)
+               transport/messaging.py         (B publishes to A)
+
+CourtModel
+  CREATED BY:  vision/court_calibrator.py
+  CONSUMED BY: vision/ball_tracker_adapter.py
+               vision/player_tracker_adapter.py
+               detection/bounce_detector.py
+               detection/fault_detector.py
+               detection/serve_detector.py    (A only)
+
+Event (envelope)
+  CREATED BY:  shared/events.py (constructor)
+               detection/serve_detector.py
+               detection/fault_detector.py    (wraps FaultEvent)
+               detection/bounce_detector.py   (wraps BounceEvent)
+               web/web_server.py              (REST override)
+               infra/gpio_handler.py          (button press)
+               main_a.py / main_b.py          (system events)
+  CONSUMED BY: engine/game_engine.py
+               engine/game_state.py
+               transport/messaging.py
+               infra/logger.py
+
+ScoreState
+  CREATED BY:  engine/game_engine.py (inside scoring logic)
+  CONSUMED BY: engine/game_state.py  (embedded in GameState)
+
+GameState
+  CREATED BY:  engine/game_state.py
+  CONSUMED BY: web/web_server.py              (WebSocket push)
+               transport/messaging.py         (A publishes to B)
+               infra/logger.py                (JSONL log)
+               web/web_frontend/app.js        (browser render)
+
+DeviceHealth
+  CREATED BY:  infra/health_monitor.py
+  CONSUMED BY: engine/game_state.py           (embedded in GameState)
+```
+
+---
+
+## 4. JETSON-A PER-FRAME PIPELINE
+
+| Step | Action | Output | Consumer |
+|------|--------|--------|----------|
+| 1 | `camera.get_frame()` | `(frame, ts)` | ball_tracker, player_tracker |
+| 2 | `ball_tracker.process_frame(frame, ts)` | `BallDetection` or `None` | bounce_detector, fault_detector, serve_detector, engine |
+| 3 | `player_tracker.process_frame(frame, ts)` | `list[PlayerDetection]` | serve_detector, engine |
+| 4 | `bounce_detector.process_frame(ball, trajectory)` | `BounceEvent` or `None` | fault_detector, serve_detector |
+| 5 | `fault_detector.process_frame(ball, bounce, count)` | `FaultEvent` or `None` | engine (as Event) |
+| 6 | `serve_detector.process_frame(ball, server)` | `Event` or `None` | engine |
+| 7 | `messaging.receive_events(sub)` | `list[Event]` from B | engine (arbitration) |
+| 8 | `engine.process_events_from_b(b_events)` | Arbitrated events | game_state |
+| 9 | `engine.process_event(local_events)` | Phase transitions, score | game_state |
+| 10 | `engine.set_last_ball` + `set_last_players` | Cached tracking data | engine (next frame) |
+| 11 | `messaging.publish_state(pub, state)` | Serialized `GameState` | Jetson-B (SUB :5556) |
+| 12 | `messaging.send_heartbeat(pub, "A")` | Heartbeat message | Jetson-B |
+| 13 | `sleep(remaining)` | — | Frame-rate regulation |
+
+---
+
+## 5. JETSON-B PER-FRAME PIPELINE
+
+| Step | Action | Output | Consumer |
+|------|--------|--------|----------|
+| 1 | `camera.get_frame()` | `(frame, ts)` | ball_tracker, player_tracker |
+| 2 | `ball_tracker.process_frame(frame, ts)` | `BallDetection` or `None` | bounce_detector, fault_detector |
+| 3 | `player_tracker.process_frame(frame, ts)` | `list[PlayerDetection]` | (local only, no serve_detector on B) |
+| 4 | `bounce_detector.process_frame(ball, trajectory)` | `BounceEvent` or `None` | fault_detector, messaging |
+| 5 | `fault_detector.process_frame(ball, bounce, count)` | `FaultEvent` or `None` | messaging |
+| 6 | `offset = clock_sync.get_offset()` | `float` (ms) | timestamp adjustment |
+| 7 | Publish events to A (adjusted timestamps) | `Event` messages on ZMQ | Jetson-A (SUB :5555) |
+| 8 | `messaging.receive_state(sub)` | `GameState` or `None` | local display / health |
+| 9 | `messaging.send_heartbeat(pub, "B")` | Heartbeat message | Jetson-A |
+| 10 | `sleep(remaining)` | — | Frame-rate regulation |
+
+---
+
+## 6. ZMQ NETWORK TOPOLOGY
+
+```
+┌──────────────────────┐                    ┌──────────────────────┐
+│      JETSON-B        │                    │      JETSON-A        │
+│                      │                    │                      │
+│  ┌────────────────┐  │   EVENT topic      │  ┌────────────────┐  │
+│  │  ZMQ PUB       │──╋──────────────────>─╋──│  ZMQ SUB       │  │
+│  │  port 5555     │  │   BounceEvent      │  │  port 5555     │  │
+│  │                │  │   FaultEvent        │  │                │  │
+│  │                │  │   HEARTBEAT_B       │  │                │  │
+│  └────────────────┘  │                    │  └────────────────┘  │
+│                      │                    │                      │
+│  ┌────────────────┐  │   STATE topic      │  ┌────────────────┐  │
+│  │  ZMQ SUB       │──╋──<─────────────────╋──│  ZMQ PUB       │  │
+│  │  port 5556     │  │   GameState        │  │  port 5556     │  │
+│  │                │  │   HEARTBEAT_A       │  │                │  │
+│  └────────────────┘  │                    │  └────────────────┘  │
+│                      │                    │                      │
+│  ┌────────────────┐  │   CLOCK SYNC       │  ┌────────────────┐  │
+│  │  ZMQ REQ       │──╋──────────────────>─╋──│  ZMQ REP       │  │
+│  │  port 5557     │  │   request ts       │  │  port 5557     │  │
+│  │                │──╋──<─────────────────╋──│                │  │
+│  │                │  │   reply ts         │  │                │  │
+│  └────────────────┘  │                    │  └────────────────┘  │
+└──────────────────────┘                    └──────────────────────┘
+
+PORT SUMMARY:
+  Port 5555  B -> A   PUB/SUB   Topics: EVENT, HEARTBEAT
+                                 Payload: Event envelope (BounceEvent,
+                                 FaultEvent, system events)
+  Port 5556  A -> B   PUB/SUB   Topics: STATE, HEARTBEAT
+                                 Payload: GameState (full snapshot)
+  Port 5557  B <-> A  REQ/REP   Topic: CLOCK_SYNC
+                                 Payload: NTP-like timestamp exchange
+                                 (t1_send, t2_recv, t3_reply)
+```
+
+---
+
+## 7. GAME ENGINE FSM (State Transitions)
+
+```
+                         GAME_START
+                  ┌─────────────────────┐
+                  │                     v
+            ┌──────────┐         ┌──────────────┐
+            │          │         │              │
+     ┌─────>│   IDLE   │         │ AWAITING     │<──────────────────┐
+     │      │          │         │   _SERVE     │                   │
+     │      └──────────┘         └──────┬───────┘                   │
+     │            ^                     │                           │
+     │            │              SERVE_INITIATED                    │
+     │            │                     │                           │
+     │       GAME_START                 v                           │
+     │            │              ┌──────────────┐                   │
+     │      ┌──────────┐        │  SERVE_IN    │     side-out /    │
+     │      │          │        │   _FLIGHT    │     point scored  │
+     │      │ GAME     │        └───┬──────┬───┘                   │
+     │      │  _OVER   │            │      │                       │
+     │      │          │    SERVE   │      │  SERVE_FAULT /        │
+     │      └──────────┘    _LEGAL  │      │  NET_FAULT            │
+     │            ^                 v      └───────────────────────>│
+     │            │          ┌──────────────┐                      │
+     │       _check_win      │              │                      │
+     │       (>=11,win-by-2) │ RALLY_ACTIVE │──────────────────────┘
+     │            │          │              │   OOB/DBL_BOUNCE/
+     │            └──────────┴──────┬───────┘   NET_FAULT
+     │                              │           -> _resolve_rally
+     │                       TRACKING_LOST
+     │                              │
+     │                              v
+     │                       ┌──────────────┐
+     │                       │              │
+     │                       │   UNCLEAR    │
+     │                       │              │
+     │                       └──────┬───────┘
+     │                              │
+     │                       MANUAL_OVERRIDE
+     │                              │
+     │                              v
+     │                       AWAITING_SERVE
+     │
+     │   ┌──────────────────────────────────────────┐
+     └───│  GAME_RESET: any phase ──────────> IDLE  │
+         └──────────────────────────────────────────┘
+
+VALID EVENTS PER PHASE:
+  IDLE:              { GAME_START }
+  AWAITING_SERVE:    { SERVE_INITIATED, GAME_PAUSE, GAME_RESET }
+  SERVE_IN_FLIGHT:   { SERVE_LEGAL, SERVE_FAULT, NET_FAULT }
+  RALLY_ACTIVE:      { OOB_FAULT, DOUBLE_BOUNCE_FAULT, NET_FAULT,
+                       TRACKING_LOST, GAME_PAUSE, GAME_RESET }
+  UNCLEAR:           { MANUAL_OVERRIDE, GAME_RESET }
+  GAME_OVER:         { GAME_START, GAME_RESET }
+```
+
+---
+
+## 8. SCORING FLOW DETAIL
+
+```
+ Rally ends (fault detected OR ball out)
+                │
+                v
+     ┌─────────────────────┐
+     │   _resolve_rally()  │
+     │  Determine who lost │
+     │  the rally          │
+     └────────┬────────────┘
+              │
+              v
+     ┌────────────────────┐
+     │ Did the SERVER     │
+     │ lose the rally?    │
+     └───┬────────────┬───┘
+         │ YES        │ NO (receiver lost)
+         v            v
+  ┌──────────────┐  ┌──────────────────┐
+  │  SIDE-OUT    │  │  _apply_score()  │
+  │  No points   │  │  server gets +1  │
+  │  scored      │  │                  │
+  └──────┬───────┘  └────────┬─────────┘
+         │                   │
+         │                   v
+         │          ┌──────────────────┐
+         │          │  _check_win()    │
+         │          │                  │
+         │          │  score >= 11?    │──NO──┐
+         │          └────────┬─────────┘      │
+         │                   │ YES            │
+         │                   v                │
+         │          ┌──────────────────┐      │
+         │          │  lead >= 2?      │      │
+         │          └───┬──────────┬───┘      │
+         │          YES │          │ NO       │
+         │              v          v          │
+         │      ┌───────────┐  ┌──────────┐  │
+         │      │ GAME_OVER │  │ Continue │  │
+         │      │ Winner!   │  │ (no win  │  │
+         │      └───────────┘  │  yet)    │  │
+         │                     └────┬─────┘  │
+         │                          │        │
+         v                          v        v
+  ┌─────────────────────────────────────────────┐
+  │          _compute_next_serve()              │
+  ├─────────────────────────────────────────────┤
+  │                                             │
+  │  After SIDE-OUT:                            │
+  │    serving_player = opponent                │
+  │                                             │
+  │  After POINT SCORED:                        │
+  │    serving_player = same (keeps serve)      │
+  │                                             │
+  │  Serve position rule:                       │
+  │    server_score is EVEN -> serve from RIGHT │
+  │    server_score is ODD  -> serve from LEFT  │
+  │                                             │
+  │  Phase -> AWAITING_SERVE                    │
+  └─────────────────────────────────────────────┘
+```
+
+---
+
+## 9. SERVE VALIDATION FLOW
+
+```
+     ┌───────────────────────────────────────────────┐
+     │            SERVE DETECTOR STATE MACHINE        │
+     └───────────────────────────────────────────────┘
+
+                     ┌──────────┐
+                     │   IDLE   │
+                     └────┬─────┘
+                          │
+              Ball detected near server
+              (within threshold distance)
+                          │
+                          v
+                     ┌──────────┐
+                     │ WATCHING │
+                     └────┬─────┘
+                          │
+              Ball velocity > 10 ft/s
+              away from server position
+                          │
+                          v
+                ┌──────────────────┐
+                │ CONTACT_DETECTED │
+                └────────┬─────────┘
+                         │
+              ┌──────────┴──────────┐
+              │  FOOT CHECK:        │
+              │  Is server's foot   │
+              │  behind baseline?   │
+              │  (y <= -22 or       │
+              │   y >= +22)         │
+              └──────────┬──────────┘
+                    │         │
+                    │ YES     │ NO (foot fault)
+                    v         v
+          ┌──────────────┐  ┌──────────────────┐
+          │ WAITING      │  │ SERVE_FAULT      │
+          │  _LANDING    │  │ (foot fault)     │
+          └──────┬───────┘  │ -> emit Event    │
+                 │          └──────────────────┘
+                 │
+          BounceEvent received
+          (process_landing)
+                 │
+                 v
+        ┌────────────────────┐
+        │ DIAGONAL SERVICE   │
+        │ BOX CHECK          │
+        │                    │
+        │ Where did the ball │
+        │ land?              │
+        └───┬────────────┬───┘
+            │            │
+         IN correct   NOT in correct
+         service box  service box
+            │            │
+            v            v
+     ┌────────────┐  ┌────────────────┐
+     │ SERVE      │  │ SERVE_FAULT    │
+     │  _LEGAL    │  │ (wrong box /   │
+     │ -> Event   │  │  out of bounds)│
+     └────────────┘  │ -> Event       │
+                     └────────────────┘
+
+DIAGONAL SERVICE BOX MAPPING:
+  ┌────────────────────────────────────────────────┐
+  │  Server Position     │  Must Land In           │
+  ├──────────────────────┼─────────────────────────┤
+  │  Near-RIGHT (A side) │  Far-LEFT  (B side)     │
+  │  x > 0, y < 0       │  x < 0, 0 < y < +7     │
+  ├──────────────────────┼─────────────────────────┤
+  │  Near-LEFT  (A side) │  Far-RIGHT (B side)     │
+  │  x < 0, y < 0       │  x > 0, 0 < y < +7     │
+  ├──────────────────────┼─────────────────────────┤
+  │  Far-RIGHT  (B side) │  Near-LEFT  (A side)    │
+  │  x > 0, y > 0       │  x < 0, -7 < y < 0     │
+  ├──────────────────────┼─────────────────────────┤
+  │  Far-LEFT   (B side) │  Near-RIGHT (A side)    │
+  │  x < 0, y > 0       │  x > 0, -7 < y < 0     │
+  └──────────────────────┴─────────────────────────┘
+```
+
+---
+
+## 10. BOUNCE DETECTION SIGNALS
+
+```
+     BallDetection arrives
+              │
+              v
+     ┌────────────────────────┐
+     │    PRE-CHECKS          │
+     │                        │
+     │  1. Ball on correct    │──FAIL──> No bounce (return None)
+     │     side of court?     │
+     │     (A: y<0, B: y>0)  │
+     │                        │
+     │  2. Ball has NOT just  │──FAIL──> No bounce (return None)
+     │     crossed the net?   │
+     │                        │
+     │  3. Trajectory has     │──FAIL──> No bounce (return None)
+     │     >= min frames?     │
+     └───────────┬────────────┘
+                 │ ALL PASS
+                 v
+     ┌───────────────────────────────────────────────┐
+     │              3-SIGNAL VOTING                   │
+     │                                               │
+     │  ┌─────────────────────────────────────────┐  │
+     │  │ SIGNAL 1: Velocity-Y Reversal           │  │
+     │  │                                         │  │
+     │  │ velocity_y changed sign (+ to - or     │  │
+     │  │ vice versa) AND both magnitudes > 5     │  │
+     │  │ ft/s?                                   │  │
+     │  │                                         │  │
+     │  │ YES -> vote = 1    NO -> vote = 0       │  │
+     │  └─────────────────────────────────────────┘  │
+     │                                               │
+     │  ┌─────────────────────────────────────────┐  │
+     │  │ SIGNAL 2: Apparent Size Peak            │  │
+     │  │                                         │  │
+     │  │ Current apparent_size is a local max    │  │
+     │  │ AND larger than size from 3 frames ago? │  │
+     │  │                                         │  │
+     │  │ YES -> vote = 1    NO -> vote = 0       │  │
+     │  └─────────────────────────────────────────┘  │
+     │                                               │
+     │  ┌─────────────────────────────────────────┐  │
+     │  │ SIGNAL 3: Court Plane Proximity         │  │
+     │  │                                         │  │
+     │  │ Ball z-coordinate is near court plane   │  │
+     │  │ (within height threshold)?              │  │
+     │  │                                         │  │
+     │  │ YES -> vote = 1    NO -> vote = 0       │  │
+     │  └─────────────────────────────────────────┘  │
+     │                                               │
+     └───────────────────┬───────────────────────────┘
+                         │
+                         v
+              ┌─────────────────────┐
+              │  VOTE TALLY         │
+              │                     │
+              │  3 votes -> 0.95    │──> BounceEvent(conf=0.95)
+              │  2 votes -> 0.70    │──> BounceEvent(conf=0.70)
+              │  0-1 votes -> skip  │──> None (no bounce)
+              │                     │
+              └─────────────────────┘
+```
+
+---
+
+## 11. EVENT ARBITRATION
+
+```
+     ┌─────────────────────────────────────────────────┐
+     │              JETSON-A: EVENT ARBITRATION         │
+     └─────────────────────────────────────────────────┘
+
+  Local events (from A's              Remote events (from B
+  own detection pipeline)             via ZMQ SUB :5555)
+         │                                    │
+         v                                    v
+  ┌──────────────┐                  ┌──────────────────┐
+  │ list[Event]  │                  │ list[Event]      │
+  │ from step 6  │                  │ from step 7      │
+  │ (serve, flt) │                  │ (bounce, fault)  │
+  └──────┬───────┘                  └────────┬─────────┘
+         │                                   │
+         └──────────────┬────────────────────┘
+                        │
+                        v
+              ┌─────────────────────┐
+              │ 200ms BUFFER WINDOW │
+              │                     │
+              │ Collect all events  │
+              │ with timestamps     │
+              │ within 200ms of     │
+              │ each other          │
+              └─────────┬───────────┘
+                        │
+                        v
+              ┌─────────────────────────────────┐
+              │ DEDUPLICATION                    │
+              │                                 │
+              │ Two events are duplicates if    │
+              │ ALL three conditions hold:      │
+              │                                 │
+              │  1. Same event type             │
+              │  2. Timestamps within 200ms     │
+              │  3. Locations within 3.0 ft     │
+              │                                 │
+              │ If duplicate pair found:        │
+              └─────────┬───────────────────────┘
+                        │
+                        v
+              ┌─────────────────────────────────┐
+              │ CAMERA PREFERENCE RULE          │
+              │                                 │
+              │ Keep event from the camera that │
+              │ "owns" the side where event     │
+              │ occurred:                       │
+              │                                 │
+              │   Event y < 0  -> prefer A      │
+              │   Event y > 0  -> prefer B      │
+              │                                 │
+              │ Discard the other duplicate.    │
+              └─────────┬───────────────────────┘
+                        │
+                        v
+              ┌─────────────────────────────────┐
+              │ MERGED EVENT LIST               │
+              │                                 │
+              │ De-duplicated, preference-      │
+              │ resolved events fed into        │
+              │ engine.process_event() in       │
+              │ timestamp order                 │
+              └─────────────────────────────────┘
+```
+
+---
+
+## 12. BOOT SEQUENCE COMPARISON
+
+```
+Step │ JETSON-A (20 steps)                │ JETSON-B (15 steps)
+─────┼─────────────────────────────────────┼───────────────────────────────
+  1  │ Verify role = "A"                  │ Verify role = "B"
+  2  │ Initialize logger (JSONL)          │ —
+  3  │ Initialize health_monitor          │ Initialize health_monitor
+  4  │ Open camera (camera_capture)       │ Open camera (camera_capture)
+  5  │ Run court calibration              │ Run court calibration
+  6  │ Initialize ball_tracker_adapter    │ Initialize ball_tracker_adapter
+  7  │ Initialize player_tracker_adapter  │ Initialize player_tracker_adapter
+  8  │ Initialize bounce_detector         │ Initialize bounce_detector
+  9  │ Initialize serve_detector          │ —
+ 10  │ Initialize fault_detector          │ Initialize fault_detector
+ 11  │ Initialize game_state (manager)    │ —
+ 12  │ Initialize game_engine (FSM)       │ —
+ 13  │ Create ZMQ PUB socket (:5556)      │ Create ZMQ PUB socket (:5555)
+ 14  │ Create ZMQ SUB socket (:5555)      │ Create ZMQ SUB socket (:5556)
+ 15  │ Start clock_sync server (REP:5557) │ Run initial clock_sync (REQ)
+ 16  │ Start web_server (FastAPI+WS)      │ Start periodic clock sync timer
+ 17  │ Initialize gpio_handler            │ —
+ 18  │ Start health_monitor loop          │ Start health_monitor loop
+ 19  │ Start periodic recalibration       │ Start periodic recalibration
+ 20  │ Emit DEVICE_READY event            │ Emit DEVICE_READY event
+
+LEGEND:
+  — = step does not exist on that Jetson
+  Shared steps are aligned horizontally where functionality matches.
+  A has 5 extra steps: logger, serve_detector, game_state,
+    game_engine, web_server, gpio_handler
+  B has no serve_detector (only A arbitrates serves)
+```
+
+---
+
+## 13. FILE DEPENDENCY GRAPH
+
+```
+LAYER 7 — Orchestrators
+┌─────────────────────────────────────────────────────────────────┐
+│  main_a.py                         main_b.py                   │
+│  (imports layers 0-6)              (imports layers 0-5 + transport) │
+└──────┬──────────────────────────────────┬───────────────────────┘
+       │                                  │
+       v                                  │
+LAYER 6 — Web                             │
+┌──────────────────────┐                  │
+│  web/web_server.py   │                  │
+│  web/web_frontend/*  │                  │
+└──────┬───────────────┘                  │
+       │                                  │
+       v                                  v
+LAYER 5 — Engine
+┌──────────────────────────────────────────┐
+│  engine/game_engine.py                   │
+│  engine/game_state.py                    │
+└──────┬───────────────────────────────────┘
+       │
+       v
+LAYER 4 — Detection
+┌──────────────────────────────────────────┐
+│  detection/bounce_detector.py            │
+│  detection/serve_detector.py             │
+│  detection/fault_detector.py             │
+└──────┬───────────────────────────────────┘
+       │
+       v
+LAYER 3 — Vision
+┌──────────────────────────────────────────┐
+│  vision/camera_capture.py                │
+│  vision/court_calibrator.py              │
+│  vision/ball_tracker_adapter.py          │
+│  vision/player_tracker_adapter.py        │
+└──────┬───────────────────────────────────┘
+       │
+       v
+LAYER 2 — Infrastructure / Transport
+┌──────────────────────────────────────────┐
+│  infra/health_monitor.py                 │
+│  infra/gpio_handler.py                   │
+│  infra/logger.py                         │
+│  transport/messaging.py                  │
+│  transport/clock_sync.py                 │
+└──────┬───────────────────────────────────┘
+       │
+       v
+LAYER 1 — Existing (User Stubs)
+┌──────────────────────────────────────────┐
+│  existing/ball_tracking.py               │
+│  existing/player_tracking.py             │
+│  existing/court_tracking.py              │
+└──────┬───────────────────────────────────┘
+       │
+       v
+LAYER 0 — Shared (No External Deps)
+┌──────────────────────────────────────────┐
+│  shared/models.py                        │
+│  shared/events.py                        │
+│  shared/config.py                        │
+│  shared/config.yaml                      │
+└──────────────────────────────────────────┘
+
+IMPORT ARROWS (key cross-layer dependencies):
+
+  main_a.py ──────> web_server, game_engine, game_state,
+                    serve_detector, bounce_detector,
+                    fault_detector, ball_tracker_adapter,
+                    player_tracker_adapter, camera_capture,
+                    court_calibrator, messaging, clock_sync,
+                    gpio_handler, health_monitor, logger,
+                    config, models, events
+
+  main_b.py ──────> bounce_detector, fault_detector,
+                    ball_tracker_adapter, player_tracker_adapter,
+                    camera_capture, court_calibrator,
+                    messaging, clock_sync, health_monitor,
+                    config, models, events
+
+  game_engine ────> game_state, models, events, config
+  game_state ─────> models, events
+  web_server ─────> game_state, events, models
+  serve_detector ─> models, events, config
+  fault_detector ─> models, events, config
+  bounce_detector -> models, events, config
+  ball_tracker_adapter ──> existing/ball_tracking,
+                           court_calibrator, models
+  player_tracker_adapter -> existing/player_tracking,
+                            court_calibrator, models
+  court_calibrator ──────> existing/court_tracking,
+                           models, config
+  messaging ─────> models, events, config
+  clock_sync ────> config
+  gpio_handler ──> events, config
+  logger ────────> models, events
+  health_monitor -> models, config
+```
+
+---
+
+*Generated from project source docstrings. Coordinate system origin
+at center of net. All measurements in feet.*

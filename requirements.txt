@@ -1,0 +1,8 @@
+opencv-python>=4.5.0
+numpy>=1.19.0
+pyzmq>=22.0.0
+pyyaml>=5.4.0
+psutil>=5.8.0
+fastapi>=0.68.0
+uvicorn>=0.15.0
+Jetson.GPIO>=2.0.0

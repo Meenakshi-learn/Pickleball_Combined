@@ -1,0 +1,190 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v100300] # /usr/src/tensorrt/bin/trtexec --loadEngine=wasb_tennis.engine --dumpLayerInfo
+[06/09/2026-16:08:18] [I] === Model Options ===
+[06/09/2026-16:08:18] [I] Format: *
+[06/09/2026-16:08:18] [I] Model: 
+[06/09/2026-16:08:18] [I] Output:
+[06/09/2026-16:08:18] [I] 
+[06/09/2026-16:08:18] [I] === System Options ===
+[06/09/2026-16:08:18] [I] Device: 0
+[06/09/2026-16:08:18] [I] DLACore: 
+[06/09/2026-16:08:18] [I] Plugins:
+[06/09/2026-16:08:18] [I] setPluginsToSerialize:
+[06/09/2026-16:08:18] [I] dynamicPlugins:
+[06/09/2026-16:08:18] [I] ignoreParsedPluginLibs: 0
+[06/09/2026-16:08:18] [I] 
+[06/09/2026-16:08:18] [I] === Inference Options ===
+[06/09/2026-16:08:18] [I] Batch: Explicit
+[06/09/2026-16:08:18] [I] Input inference shapes: model
+[06/09/2026-16:08:18] [I] Iterations: 10
+[06/09/2026-16:08:18] [I] Duration: 3s (+ 200ms warm up)
+[06/09/2026-16:08:18] [I] Sleep time: 0ms
+[06/09/2026-16:08:18] [I] Idle time: 0ms
+[06/09/2026-16:08:18] [I] Inference Streams: 1
+[06/09/2026-16:08:18] [I] ExposeDMA: Disabled
+[06/09/2026-16:08:18] [I] Data transfers: Enabled
+[06/09/2026-16:08:18] [I] Spin-wait: Disabled
+[06/09/2026-16:08:18] [I] Multithreading: Disabled
+[06/09/2026-16:08:18] [I] CUDA Graph: Disabled
+[06/09/2026-16:08:18] [I] Separate profiling: Disabled
+[06/09/2026-16:08:18] [I] Time Deserialize: Disabled
+[06/09/2026-16:08:18] [I] Time Refit: Disabled
+[06/09/2026-16:08:18] [I] NVTX verbosity: 0
+[06/09/2026-16:08:18] [I] Persistent Cache Ratio: 0
+[06/09/2026-16:08:18] [I] Optimization Profile Index: 0
+[06/09/2026-16:08:18] [I] Weight Streaming Budget: 100.000000%
+[06/09/2026-16:08:18] [I] Inputs:
+[06/09/2026-16:08:18] [I] Debug Tensor Save Destinations:
+[06/09/2026-16:08:18] [I] === Reporting Options ===
+[06/09/2026-16:08:18] [I] Verbose: Disabled
+[06/09/2026-16:08:18] [I] Averages: 10 inferences
+[06/09/2026-16:08:18] [I] Percentiles: 90,95,99
+[06/09/2026-16:08:18] [I] Dump refittable layers:Disabled
+[06/09/2026-16:08:18] [I] Dump output: Disabled
+[06/09/2026-16:08:18] [I] Profile: Disabled
+[06/09/2026-16:08:18] [I] Export timing to JSON file: 
+[06/09/2026-16:08:18] [I] Export output to JSON file: 
+[06/09/2026-16:08:18] [I] Export profile to JSON file: 
+[06/09/2026-16:08:18] [I] 
+[06/09/2026-16:08:18] [I] === Device Information ===
+[06/09/2026-16:08:18] [I] Available Devices: 
+[06/09/2026-16:08:18] [I]   Device 0: "Orin" UUID: GPU-553ae107-3b7e-5fb9-ae9f-3f337b430771
+[06/09/2026-16:08:18] [I] Selected Device: Orin
+[06/09/2026-16:08:18] [I] Selected Device ID: 0
+[06/09/2026-16:08:18] [I] Selected Device UUID: GPU-553ae107-3b7e-5fb9-ae9f-3f337b430771
+[06/09/2026-16:08:18] [I] Compute Capability: 8.7
+[06/09/2026-16:08:18] [I] SMs: 8
+[06/09/2026-16:08:18] [I] Device Global Memory: 7607 MiB
+[06/09/2026-16:08:18] [I] Shared Memory per SM: 164 KiB
+[06/09/2026-16:08:18] [I] Memory Bus Width: 128 bits (ECC disabled)
+[06/09/2026-16:08:18] [I] Application Compute Clock Rate: 0.624 GHz
+[06/09/2026-16:08:18] [I] Application Memory Clock Rate: 0.624 GHz
+[06/09/2026-16:08:18] [I] 
+[06/09/2026-16:08:18] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[06/09/2026-16:08:18] [I] 
+[06/09/2026-16:08:18] [I] TensorRT version: 10.3.0
+[06/09/2026-16:08:18] [I] Loading standard plugins
+[06/09/2026-16:08:18] [I] [TRT] Loaded engine size: 3 MiB
+[06/09/2026-16:08:18] [I] Engine deserialized in 0.0576103 sec.
+[06/09/2026-16:08:18] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +100, now: CPU 0, GPU 102 (MiB)
+[06/09/2026-16:08:18] [I] Setting persistentCacheLimit to 0 bytes.
+[06/09/2026-16:08:18] [I] Created execution context with device memory size: 100.125 MiB
+[06/09/2026-16:08:18] [I] Using random values for input input
+[06/09/2026-16:08:18] [I] Input binding for input with dimensions 1x9x288x512 is created.
+[06/09/2026-16:08:18] [I] Output binding for output with dimensions 1x3x288x512 is created.
+[06/09/2026-16:08:18] [I] Layer Information:
+[06/09/2026-16:08:18] [I] [TRT] The profiling verbosity was set to ProfilingVerbosity::kLAYER_NAMES_ONLY when the engine was built, so only the layer names will be returned. Rebuild the engine with ProfilingVerbosity::kDETAILED to get more verbose layer information.
+[06/09/2026-16:08:18] [I] Layers:
+Reformatting CopyNode for Input Tensor 0 to Conv_0 + Relu_1
+Conv_0 + Relu_1
+Conv_2 + Relu_3
+Conv_4 + Relu_5
+Conv_6 + Relu_7
+Conv_9
+Conv_8 + Add_10 + Relu_11
+Conv_12 + Relu_13
+Conv_16 + Relu_17
+Conv_18 + Add_19 + Relu_20
+Conv_21 + Relu_22
+Conv_14 + Relu_15
+Conv_26 + Relu_27
+Conv_28 + Add_29 + Relu_30
+Conv_31 + Relu_32
+Conv_33 + Add_34 + Relu_35
+Conv_36
+Resize_38
+Reformatting CopyNode for Input Tensor 0 to Conv_23 + Add_24 + Relu_25 + PWN(Add_39 + Relu_40)
+Reformatting CopyNode for Input Tensor 1 to Conv_23 + Add_24 + Relu_25 + PWN(Add_39 + Relu_40)
+Reformatting CopyNode for Input Tensor 2 to Conv_23 + Add_24 + Relu_25 + PWN(Add_39 + Relu_40)
+Conv_23 + Add_24 + Relu_25 + PWN(Add_39 + Relu_40)
+Reformatting CopyNode for Output Tensor 1 to Conv_23 + Add_24 + Relu_25 + PWN(Add_39 + Relu_40)
+Conv_46 + Relu_47
+Conv_48 + Add_49 + Relu_50
+Conv_51 + Relu_52
+Reformatting CopyNode for Input Tensor 0 to Conv_41 + Add_42 + Relu_43
+Conv_41 + Add_42 + Relu_43
+Conv_44 + Relu_45
+Conv_66 + Relu_67
+Conv_68 + Add_69 + Relu_70
+Conv_71 + Relu_72
+Conv_73 + Add_74 + Relu_75
+Conv_80
+Resize_82
+Conv_87
+Resize_89
+Conv_56 + Relu_57
+Conv_58 + Add_59 + Relu_60
+Conv_61 + Relu_62
+Conv_63 + Add_64 + Relu_65
+Conv_76
+Resize_78
+Conv_53 + Add_54 + Relu_55 + PWN(PWN(Add_79), PWN(Add_83 + Relu_84))
+Conv_92 + Relu_93
+Conv_101 + Relu_102
+Conv_103 + Add_104 + Relu_105
+Conv_106 + Relu_107
+Conv_95
+Conv_94 + Add_96 + PWN(Add_97 + Relu_98)
+Conv_99 + Relu_100
+Conv_131 + Relu_132
+Conv_133 + Add_134 + Relu_135
+Conv_136 + Relu_137
+Conv_138 + Add_139 + Relu_140
+Conv_149
+Resize_151
+Conv_121 + Relu_122
+Conv_123 + Add_124 + Relu_125
+Conv_126 + Relu_127
+Conv_128 + Add_129 + Relu_130
+Conv_145
+Resize_147
+Conv_85 + Add_86 + PWN(Add_90 + Relu_91)
+Conv_111 + Relu_112
+Conv_113 + Add_114 + Relu_115
+Conv_116 + Relu_117
+Conv_118 + Add_119 + Relu_120
+Conv_141
+Resize_143
+Reformatting CopyNode for Input Tensor 0 to Conv_108 + Add_109 + Relu_110 + PWN(PWN(PWN(Add_144), PWN(Add_148)), PWN(Add_152 + Relu_153))
+Reformatting CopyNode for Input Tensor 1 to Conv_108 + Add_109 + Relu_110 + PWN(PWN(PWN(Add_144), PWN(Add_148)), PWN(Add_152 + Relu_153))
+Reformatting CopyNode for Input Tensor 2 to Conv_108 + Add_109 + Relu_110 + PWN(PWN(PWN(Add_144), PWN(Add_148)), PWN(Add_152 + Relu_153))
+Reformatting CopyNode for Input Tensor 3 to Conv_108 + Add_109 + Relu_110 + PWN(PWN(PWN(Add_144), PWN(Add_148)), PWN(Add_152 + Relu_153))
+Reformatting CopyNode for Input Tensor 4 to Conv_108 + Add_109 + Relu_110 + PWN(PWN(PWN(Add_144), PWN(Add_148)), PWN(Add_152 + Relu_153))
+Conv_108 + Add_109 + Relu_110 + PWN(PWN(PWN(Add_144), PWN(Add_148)), PWN(Add_152 + Relu_153))
+Reformatting CopyNode for Input Tensor 0 to Conv_154
+Conv_154
+Reformatting CopyNode for Output Tensor 0 to Conv_154
+
+Bindings:
+input
+output
+[06/09/2026-16:08:18] [I] Starting inference
+[06/09/2026-16:08:22] [I] Warmup completed 8 queries over 200 ms
+[06/09/2026-16:08:22] [I] Timing trace has 125 queries over 3.07283 s
+[06/09/2026-16:08:22] [I] 
+[06/09/2026-16:08:22] [I] === Trace details ===
+[06/09/2026-16:08:22] [I] Trace averages of 10 runs:
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.291 ms - Host latency: 24.8525 ms (enqueue 1.04816 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.2346 ms - Host latency: 24.7855 ms (enqueue 1.10274 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.2395 ms - Host latency: 24.7903 ms (enqueue 1.13665 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.408 ms - Host latency: 24.9559 ms (enqueue 1.09449 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.468 ms - Host latency: 25.0143 ms (enqueue 1.09476 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.4964 ms - Host latency: 25.0433 ms (enqueue 1.0726 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.4716 ms - Host latency: 25.0199 ms (enqueue 1.11036 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.4734 ms - Host latency: 25.0199 ms (enqueue 1.08925 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.4818 ms - Host latency: 25.0298 ms (enqueue 1.08645 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.2405 ms - Host latency: 24.8097 ms (enqueue 1.05095 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.4925 ms - Host latency: 25.0406 ms (enqueue 1.06199 ms)
+[06/09/2026-16:08:22] [I] Average on 10 runs - GPU latency: 24.4289 ms - Host latency: 24.9766 ms (enqueue 1.07378 ms)
+[06/09/2026-16:08:22] [I] 
+[06/09/2026-16:08:22] [I] === Performance summary ===
+[06/09/2026-16:08:22] [I] Throughput: 40.6791 qps
+[06/09/2026-16:08:22] [I] Latency: min = 24.5298 ms, max = 25.323 ms, mean = 24.9375 ms, median = 25.0115 ms, percentile(90%) = 25.1262 ms, percentile(95%) = 25.281 ms, percentile(99%) = 25.3171 ms
+[06/09/2026-16:08:22] [I] Enqueue Time: min = 0.740784 ms, max = 1.49878 ms, mean = 1.08678 ms, median = 1.08234 ms, percentile(90%) = 1.18115 ms, percentile(95%) = 1.21875 ms, percentile(99%) = 1.47632 ms
+[06/09/2026-16:08:22] [I] H2D Latency: min = 0.346924 ms, max = 0.494873 ms, mean = 0.358769 ms, median = 0.35498 ms, percentile(90%) = 0.365234 ms, percentile(95%) = 0.379639 ms, percentile(99%) = 0.458191 ms
+[06/09/2026-16:08:22] [I] GPU Compute Time: min = 23.979 ms, max = 24.769 ms, mean = 24.3875 ms, median = 24.4592 ms, percentile(90%) = 24.5569 ms, percentile(95%) = 24.7223 ms, percentile(99%) = 24.7665 ms
+[06/09/2026-16:08:22] [I] D2H Latency: min = 0.110107 ms, max = 0.235291 ms, mean = 0.191328 ms, median = 0.190521 ms, percentile(90%) = 0.197754 ms, percentile(95%) = 0.198975 ms, percentile(99%) = 0.226562 ms
+[06/09/2026-16:08:22] [I] Total Host Walltime: 3.07283 s
+[06/09/2026-16:08:22] [I] Total GPU Compute Time: 3.04843 s
+[06/09/2026-16:08:22] [I] Explanations of the performance metrics are printed in the verbose logs.
+[06/09/2026-16:08:22] [I] 
+&&&& PASSED TensorRT.trtexec [TensorRT v100300] # /usr/src/tensorrt/bin/trtexec --loadEngine=wasb_tennis.engine --dumpLayerInfo

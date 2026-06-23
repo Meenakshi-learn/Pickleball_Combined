@@ -1,0 +1,50 @@
+device:
+  role: "A"
+
+camera:
+  index: 0
+  width: 1280
+  height: 720
+  fps: 30
+  warmup_frames: 5
+
+network:
+  jetson_a_ip: "192.168.1.10"
+  jetson_b_ip: "192.168.1.11"
+  event_port: 5555
+  state_port: 5556
+  clock_port: 5557
+  heartbeat_sec: 2
+  heartbeat_miss: 3
+
+gpio:
+  button_pin: 18
+  debounce_ms: 200
+  long_press_ms: 3000
+
+court:
+  width_ft: 20
+  length_ft: 44
+  nvz_ft: 7
+  recalib_sec: 10
+  tolerance_pct: 10
+
+thresholds:
+  ball_conf: 0.5
+  bounce_conf: 0.6
+  tracking_lost_sec: 1.5
+  arbiter_ms: 200
+  dedup_ft: 3.0
+  net_zone_ft: 3.0
+
+rules:
+  points_to_win: 11
+  win_by: 2
+  mode: "singles"
+
+web:
+  port: 8000
+  override_sec: 5
+
+logging:
+  dir: "/home/jetson/pickleball/logs"
