@@ -1,4 +1,5 @@
-*.mp4
-*.pt
+*.onnx
+*.whl
 __pycache__/
-*.engine
+*.pyc
+.DS_Store
